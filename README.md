@@ -51,9 +51,15 @@ python3 -m http.server 4173 --directory dist
 
 브라우저에서 <http://127.0.0.1:4173>을 열면 됩니다.
 
+기본 화면에는 10월 12일 기준 2026 정규시즌 10개 구단 최종 순위, 공식 기록에서 확인한 시즌 선수 표본 40명과 주요 지표별 상위 3명, 11월 8일 한국시리즈 5차전 점수 및 선수 박스스코어를 표시합니다. 시즌 표본에 없는 선수는 등록 명단과 공식 기록실 링크를 제공합니다. 명단의 기준일은 9월 9일입니다. 경기 당일 데이터가 있으면 해당 경기 요약을 표시합니다.
+
+- [KBO 공식 연도별 팀 순위](https://www.koreabaseball.com/Record/TeamRank/TeamRank.aspx)
+- [KBO 공식 타격 기록](https://eng.koreabaseball.com/stats/BattingLeaders.aspx), [KBO 공식 투구 기록](https://eng.koreabaseball.com/stats/PitchingLeaders.aspx)
+- [네이버 스포츠 한국시리즈 5차전 박스스코어](https://m.sports.naver.com/game/77771108KTSS02026/record)
+
 ### 최종 발표 시연
 
-소스코드 압축을 푼 폴더에서 위 명령을 실행한 뒤 <http://127.0.0.1:4173/?demo=1>을 여세요. Windows에서는 `python3` 대신 `py`를 사용할 수 있습니다. 시연 모드는 외부 API와 DB 연결 없이 2026년 9월 9일 KT–삼성 검증 경기 및 같은 날 구단별 명단을 표시합니다.
+소스코드 압축을 푼 폴더에서 위 명령을 실행한 뒤 <http://127.0.0.1:4173/?demo=1>을 여세요. Windows에서는 `python3` 대신 `py`를 사용할 수 있습니다. 9월 9일 KT–삼성전은 수집기를 검증한 발표 자료입니다. 시연 모드는 외부 API와 DB 연결 없이 이 경기와 당시 등록 명단을 표시합니다.
 
 1. **삼성** 탭을 선택한 뒤 **투수** 필터에서 **원태인**을 선택합니다.
 2. 경기 기록 카드에서 6이닝, 108구, 탈삼진 3개를 확인하고 **생성 SQL 보기**를 펼칩니다.

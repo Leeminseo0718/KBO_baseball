@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07101f" />
     <meta name="description" content="KBO 문자중계 원자 데이터를 질문으로 탐색하는 야구 데이터룸" />
     <title>KBO 데이터룸</title>
-    <link rel="stylesheet" href="./styles.css?v=20261208" />
+    <link rel="stylesheet" href="./styles.css?v=season-final" />
   </head>
   <body>
     <header class="topbar">
@@ -17,7 +17,7 @@
       <section class="main-column">
         <header class="page-head">
           <div><p class="eyebrow">TEXT-TO-SQL EXPLORER</p><h1>기록에 질문하세요.</h1></div>
-          <p>선수 이름으로 찾아보세요. 경기 상세는 2026년 9월 9일 KT–삼성전 기준입니다. <a class="answer-link" href="?demo=1">검증 경기 시연</a></p>
+          <p id="coverage">2026 정규시즌 최종 기록과 한국시리즈 5차전을 확인하세요. <a class="answer-link" href="?demo=1">수집 검증 시연</a></p>
         </header>
         <section class="ask-card" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only">야구 기록 질문</h2>
@@ -33,10 +33,18 @@
           </div>
           <div id="answer" class="answer" aria-live="polite"></div>
         </section>
+        <section class="panel season-panel" id="season-panel" aria-labelledby="season-title" hidden>
+          <div class="panel-title"><h2 id="season-title">2026 정규시즌 최종 순위</h2><a class="answer-link" href="https://www.koreabaseball.com/Record/TeamRank/TeamRank.aspx" target="_blank" rel="noopener">KBO 공식 순위</a></div>
+          <p>2026년 10월 12일 기준</p>
+          <div class="table-wrap"><table>
+            <thead><tr><th>순위</th><th>구단</th><th>경기</th><th>승</th><th>패</th><th>무</th><th>승률</th></tr></thead>
+            <tbody id="season-standings"></tbody>
+          </table></div>
+        </section>
         <section class="roster-section" aria-labelledby="roster-title">
           <div class="section-head roster-heading">
             <div><p class="eyebrow">TEAM ROSTER</p><h2 id="roster-title">구단별 선수 명단</h2></div>
-            <div class="roster-source"><strong>KBO 등록 현황</strong><span>2026.09.09 기준 · 총 337명</span></div>
+            <div class="roster-source"><strong>KBO 등록 명단 표본</strong><span>2026.09.09 기준 · 총 337명</span></div>
           </div>
           <div id="team-tabs" class="team-tabs" role="tablist" aria-label="구단 선택"></div>
           <article class="panel roster-panel">
@@ -65,7 +73,7 @@
             <article class="panel inning-panel"><div class="panel-title"><div><p class="eyebrow">INNING SCORE</p><h3>이닝별 득점</h3></div><span id="inning-summary">KT 6회 2점</span></div><div class="innings" id="innings"></div></article>
             <article class="panel quality-panel"><div class="panel-title"><div><p class="eyebrow">DATA QUALITY</p><h3>수집 결과</h3></div></div><div class="quality-grid"><div><strong id="quality-events">478</strong><span>중계 이벤트</span></div><div><strong id="quality-batting">26</strong><span>타격 기록</span></div><div><strong id="quality-pitching">8</strong><span>투구 기록</span></div><div><strong id="quality-players">34</strong><span>식별 선수</span></div></div></article>
           </div>
-          <article class="panel player-panel"><div class="panel-title"><div><p class="eyebrow">GAME LEADERS</p><h3>경기 주요 기록</h3></div><span>행을 선택하면 질문에 반영됩니다</span></div><div class="table-wrap"><table><thead><tr><th>선수</th><th>팀</th><th>구분</th><th>주요 기록</th><th>결과</th></tr></thead><tbody id="leaders"></tbody></table></div></article>
+          <article class="panel player-panel"><div class="panel-title"><h3>경기 선수 기록</h3><span>선수를 선택하면 경기 기록을 조회합니다</span></div><div class="table-wrap"><table><thead><tr><th>선수</th><th>팀</th><th>구분</th><th>주요 기록</th><th>결과</th></tr></thead><tbody id="leaders"></tbody></table></div></article>
         </section>
       </section>
       <aside class="side-column" aria-label="데이터 파이프라인 상태">
@@ -75,8 +83,9 @@
         <section class="eval-card"><div><strong>50 / 50</strong><span>질문 평가 통과</span></div><div class="progress"><i></i></div><small>목표 89% · 현재 100%</small></section>
       </aside>
     </main>
-    <script src="./config.js?v=20261208"></script>
-    <script src="./game-sample.js?v=20261208"></script>
-    <script src="./app.js?v=20261208"></script>
+    <script src="./config.js?v=season-final"></script>
+    <script src="./game-sample.js?v=season-final"></script>
+    <script src="./season-2026.js?v=season-final"></script>
+    <script src="./app.js?v=season-final"></script>
   </body>
 </html>
