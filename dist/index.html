@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07101f" />
     <meta name="description" content="KBO 문자중계 원자 데이터를 질문으로 탐색하는 야구 데이터룸" />
     <title>KBO 데이터룸</title>
-    <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./styles.css?v=20261208" />
   </head>
   <body>
     <header class="topbar">
@@ -17,13 +17,13 @@
       <section class="main-column">
         <header class="page-head">
           <div><p class="eyebrow">TEXT-TO-SQL EXPLORER</p><h1>기록에 질문하세요.</h1></div>
-          <p>지원 범위: 성적 조회 · 선수 비교 · 시계열 추이 · 순위 조회</p>
+          <p>선수 이름으로 찾아보세요. 경기 상세는 2026년 9월 9일 KT–삼성전 기준입니다. <a class="answer-link" href="?demo=1">검증 경기 시연</a></p>
         </header>
         <section class="ask-card" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only">야구 기록 질문</h2>
           <form id="ask-form">
             <label for="question">KBO 기록 질문</label>
-            <div class="ask-row"><input id="question" maxlength="200" value="원태인의 최근 경기 투구 내용을 보여줘" autocomplete="off" /><button type="submit">질문 분석 <span aria-hidden="true">↗</span></button></div>
+            <div class="ask-row"><input id="question" maxlength="200" value="원태인의 최근 경기 투구 내용을 보여줘" placeholder="예: 임찬규 또는 원태인 투구 기록" autocomplete="off" /><button type="submit">질문 분석 <span aria-hidden="true">↗</span></button></div>
           </form>
           <div class="suggestions" aria-label="예시 질문">
             <button type="button" data-question="원태인의 최근 경기 투구 내용을 보여줘">원태인 최근 투구</button>
@@ -55,7 +55,7 @@
           </article>
         </section>
         <section class="game-section" aria-labelledby="game-title">
-          <div class="section-head"><div><p class="eyebrow">LIVE GAME</p><h2 id="game-title">최근 경기</h2></div><span class="source-tag" id="source-tag">NAVER × KBO</span></div>
+          <div class="section-head"><h2 id="game-title">검증 경기</h2><span class="source-tag" id="source-tag">NAVER × KBO</span></div>
           <article class="score-card">
             <div class="game-context"><strong id="game-date">2026.09.09</strong><span id="game-status">대구 · 경기 종료</span></div>
             <div class="score-line"><div><span id="away-team">KT</span><strong id="away-score">2</strong></div><i>:</i><div><strong id="home-score">0</strong><span id="home-team">삼성</span></div></div>
@@ -75,7 +75,8 @@
         <section class="eval-card"><div><strong>50 / 50</strong><span>질문 평가 통과</span></div><div class="progress"><i></i></div><small>목표 89% · 현재 100%</small></section>
       </aside>
     </main>
-    <script src="./config.js"></script>
-    <script src="./app.js"></script>
+    <script src="./config.js?v=20261208"></script>
+    <script src="./game-sample.js?v=20261208"></script>
+    <script src="./app.js?v=20261208"></script>
   </body>
 </html>

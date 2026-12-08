@@ -72,27 +72,21 @@ const roster = teamOrder.flatMap(team => positionOrder.flatMap(position =>
 
 const verifiedGame = {
   date: '2026-09-09', away: 'KT', home: '삼성', awayScore: 2, homeScore: 0,
+  stadium: '대구', statusLabel: '경기 종료',
   innings: { away: [0,0,0,0,0,2,0,0,0], home: [0,0,0,0,0,0,0,0,0] },
-  leaders: [
-    { name:'안현민', team:'KT', kind:'타자', line:'4타수 3안타', result:'3안타' },
-    { name:'김현수', team:'KT', kind:'타자', line:'4타수 1안타', result:'1홈런 · 2타점' },
-    { name:'최형우', team:'삼성', kind:'타자', line:'4타수 2안타', result:'2안타' },
-    { name:'고영표', team:'KT', kind:'투수', line:'7이닝 · 97구', result:'5K · 무실점 · 승' },
-    { name:'원태인', team:'삼성', kind:'투수', line:'6이닝 · 108구', result:'3K · 2실점 · 패' },
-    { name:'박영현', team:'KT', kind:'투수', line:'1이닝 · 16구', result:'3K · 무실점 · 세' }
-  ]
+  leaders: sampleRecords,
+  quality: {events:478, batting_rows:sampleBatters.length, pitching_rows:samplePitchers.length, identified_players:sampleRecords.length}
 };
 
 let displayGame = {...verifiedGame};
+const demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
 
 const sql = {
-  pitching: `SELECT game_date, innings_outs, strikeouts, earned_runs, pitches\nFROM kbo.v_player_game_pitching\nWHERE season = 2026 AND player_name = $1\nORDER BY game_date DESC LIMIT 100`,
-  batting: `SELECT game_date, at_bats, hits, home_runs, rbi\nFROM kbo.v_player_game_batting\nWHERE season = 2026 AND player_name = $1\nORDER BY game_date DESC LIMIT 100`,
-  comparison: `SELECT player_name, SUM(at_bats), SUM(hits), SUM(home_runs), SUM(rbi)\nFROM kbo.v_player_game_batting\nWHERE season = 2026 AND player_name IN ($1, $2)\nGROUP BY player_name LIMIT 100`,
-  ranking: `SELECT player_name, SUM(hits) AS value\nFROM kbo.v_player_game_batting\nWHERE season = 2026\nGROUP BY player_name ORDER BY value DESC LIMIT 100`,
-  trend: `SELECT game_date, strikeouts, earned_runs, pitches\nFROM kbo.v_player_game_pitching\nWHERE season = 2026 AND player_name = $1\nORDER BY game_date LIMIT 100`,
-  roster: `SELECT p.official_name, rm.team_id, rm.uniform_number, rm.position\nFROM kbo.roster_membership rm\nJOIN kbo.player p ON p.player_id = rm.player_id\nWHERE rm.season = 2026 AND rm.team_id = $1 AND p.official_name = $2\nLIMIT 100`
+  pitching: `SELECT game_date, innings_outs, strikeouts, earned_runs, pitches\nFROM kbo.v_player_game_pitching\nWHERE game_date = DATE '2026-09-09' AND player_name = $1 AND team_name = $2\nLIMIT 100`,
+  batting: `SELECT game_date, at_bats, hits, home_runs, rbi\nFROM kbo.v_player_game_batting\nWHERE game_date = DATE '2026-09-09' AND player_name = $1 AND team_name = $2\nLIMIT 100`
 };
+const officialSearch = 'https://www.koreabaseball.com/Player/Search.aspx';
+const limOfficial = 'https://www.koreabaseball.com/Record/Player/PitcherDetail/Basic.aspx?playerId=61101';
 
 const answer = document.querySelector('#answer');
 const questionInput = document.querySelector('#question');
@@ -110,49 +104,89 @@ function metric(value, label) {
   return `<div><strong>${escapeHTML(value)}</strong><span>${escapeHTML(label)}</span></div>`;
 }
 
-function renderAnswer(title, description, metrics, query, badge='검증 데이터') {
+function renderAnswer(title, description, metrics, query, badge='검증 데이터', link) {
   answer.className = 'answer';
-  answer.innerHTML = `<div class="answer-top"><div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(description)}</p></div><span class="answer-badge">${escapeHTML(badge)}</span></div><div class="answer-metrics">${metrics.join('')}</div><details><summary>생성 SQL 보기</summary><pre>${escapeHTML(query)}</pre></details>`;
+  const details = query ? `<details><summary>생성 SQL 보기</summary><pre>${escapeHTML(query)}</pre></details>` : '';
+  const source = link ? `<p><a class="answer-link" href="${escapeHTML(link)}" target="_blank" rel="noopener">KBO 공식 기록 확인</a></p>` : '';
+  answer.innerHTML = `<div class="answer-top"><div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(description)}</p></div><span class="answer-badge">${escapeHTML(badge)}</span></div><div class="answer-metrics">${metrics.join('')}</div>${source}${details}`;
 }
 
-function refuse() {
+function refuse(message = '선수 이름을 입력하거나 예시 질문을 선택해 보세요.') {
   answer.className = 'answer refused';
-  answer.innerHTML = `<div class="answer-top"><div><h3>이 질문은 아직 처리하지 않습니다.</h3><p>성적 조회, 선수 비교, 시계열 추이, 순위 조회 중 하나로 질문해 주세요. 예측·개인정보·데이터 변경 요청은 거절됩니다.</p></div><span class="answer-badge">안전 거절</span></div>`;
+  answer.innerHTML = `<div class="answer-top"><div><h3>조회할 기록을 찾지 못했습니다</h3><p>${escapeHTML(message)}</p></div></div>`;
   return { accepted:false, type:'refusal' };
 }
 
-function findMentionedPlayer(question) {
-  const candidates = roster.filter(player => question.includes(player.name));
-  const teamCandidates = candidates.filter(player => question.includes(player.team) || player.team === activeTeam);
-  const scoped = teamCandidates.length ? teamCandidates : candidates;
-  if (question.includes('투구')) return scoped.find(player => player.position === '투수') || scoped[0];
-  if (question.includes('타격')) return scoped.find(player => player.position !== '투수') || scoped[0];
-  return scoped[0];
+function playersMentioned(question) {
+  const normalized = question.toLocaleLowerCase('ko-KR');
+  const candidates = roster.filter(player => normalized.includes(player.name.toLocaleLowerCase('ko-KR')));
+  return candidates.filter(player => !candidates.some(other => other.name !== player.name && other.name.includes(player.name)));
+}
+
+function findMentionedPlayer(question, candidates) {
+  const scoped = candidates.filter(player => question.toUpperCase().includes(player.team.toUpperCase()));
+  const inTeam = scoped.length ? scoped : candidates;
+  if (question.includes('투구')) return inTeam.find(player => player.position === '투수') || inTeam[0];
+  if (question.includes('타격')) return inTeam.find(player => player.position !== '투수') || inTeam[0];
+  return inTeam.find(player => player.team === activeTeam) || inTeam[0];
+}
+
+function sampleRecord(player) {
+  return sampleRecords.find(record => record.name === player?.name && record.team === player.team &&
+    (player.position === '투수' ? record.kind === '투수' : record.kind === '타자'));
 }
 
 function localAnswer(question) {
   const q = question.replace(/\s+/g, ' ').trim();
   if (!q || /(예측|삭제|DROP|개인정보|날씨|잘생긴|우승팀)/i.test(q)) return refuse();
-  if ((q.includes('비교') || q.includes('대결')) && q.includes('김현수') && q.includes('안현민')) {
-    renderAnswer('김현수 · 안현민 타격 비교','현재 적재된 최근 검증 경기 기준입니다.',[metric('1 / 4','김현수 안타 / 타수'),metric('1','김현수 홈런'),metric('3 / 4','안현민 안타 / 타수'),metric('0','안현민 홈런')],sql.comparison);
+  const players = playersMentioned(q);
+  const names = [...new Set(players.map(player => player.name))].sort((a,b) => q.indexOf(a) - q.indexOf(b));
+  if (/20\d\d\s*년/.test(q) && !q.includes('2026')) {
+    return refuse('이 데이터룸의 시연 자료는 2026년 기록입니다.');
+  }
+  if (/비교|대결/.test(q)) {
+    const records = names.map(name => sampleRecord(findMentionedPlayer(q, players.filter(player => player.name === name))));
+    if (records.length !== 2 || records.some(record => !record) || records[0].kind !== records[1].kind) {
+      return refuse('9월 9일 KT–삼성전에서 기록이 있는 타자 두 명 또는 투수 두 명을 입력해 주세요.');
+    }
+    const [first, second] = records;
+    const batters = first.kind === '타자';
+    const cards = records.flatMap(record => batters
+      ? [metric(`${record.hits} / ${record.atBats}`, `${record.name} 안타 / 타수`),metric(record.homeRuns, `${record.name} 홈런`)]
+      : [metric(record.innings, `${record.name} 이닝`),metric(record.strikeouts, `${record.name} 탈삼진`)]);
+    renderAnswer(`${first.name} · ${second.name} ${batters ? '타격' : '투구'} 비교`, '2026년 9월 9일 KT–삼성 검증 경기 기준입니다.', cards, batters ? sql.batting : sql.pitching);
     return { accepted:true, type:'comparison' };
   }
-  if (q.includes('순위') || q.includes('랭킹') || q.includes('1위')) {
-    renderAnswer('최근 경기 안타 순위','안현민이 3안타로 가장 많은 안타를 기록했습니다.',[metric('안현민','1위 · 3안타'),metric('최형우','2위 · 2안타'),metric('5명','1안타'),metric('26','타격 기록 행')],sql.ranking);
+  if (/순위|랭킹|1위/.test(q)) {
+    const ranking = [
+      ['탈삼진','strikeouts',samplePitchers], ['홈런','homeRuns',sampleBatters],
+      ['타점','rbi',sampleBatters], ['안타','hits',sampleBatters]
+    ].find(([label]) => q.includes(label));
+    if (!ranking) return refuse('검증 경기의 안타, 홈런, 타점, 탈삼진 순위를 조회할 수 있습니다.');
+    const [label, field, records] = ranking;
+    const values = [...new Set(records.map(record => record[field]))].filter(value => value > 0).sort((a,b) => b-a).slice(0,4);
+    const cards = values.map(value => {
+      const tied = records.filter(record => record[field] === value);
+      const rank = 1 + records.filter(record => record[field] > value).length;
+      return metric(tied.length === 1 ? tied[0].name : `${tied.length}명`, `${tied.length > 1 ? '공동 ' : ''}${rank}위 · ${value}${label}`);
+    });
+    renderAnswer(`경기 ${label} 순위`,'2026년 9월 9일 KT–삼성 검증 경기 기준입니다.',cards);
     return { accepted:true, type:'ranking' };
   }
-  if ((q.includes('추이') || q.includes('경기별') || q.includes('변화')) && q.includes('원태인')) {
-    renderAnswer('원태인 경기별 탈삼진 추이','현재 검증 완료된 1경기입니다. 수집이 누적되면 선 차트로 확장됩니다.',[metric('09.09','경기일'),metric('6.0','이닝'),metric('3','탈삼진'),metric('108','투구 수')],sql.trend);
-    return { accepted:true, type:'trend' };
-  }
-  const mentioned = findMentionedPlayer(q);
-  if (mentioned && /(성적|투구|타격|최근|기록|선수|명단|정보)/.test(q)) {
-    const verified = verifiedGame.leaders.find(item => item.name === mentioned.name && item.team === mentioned.team);
-    if (verified) {
-      renderAnswer(`${verified.name} · 최근 경기`, `${verified.team} ${verified.kind} 기록입니다.`, [metric(verified.line,'경기 기록'),metric(verified.result,'주요 결과'),metric(verifiedGame.date,'경기일'),metric(`${verifiedGame.awayScore}:${verifiedGame.homeScore}`,'KT : 삼성')], verified.kind === '투수' ? sql.pitching : sql.batting);
+  const mentioned = findMentionedPlayer(q, players);
+  if (mentioned) {
+    const verified = sampleRecord(mentioned);
+    if (verified && !/정규시즌|시즌\s*(성적|기록)/.test(q)) {
+      const trend = /추이|경기별|변화/.test(q);
+      const description = trend ? '이 선수의 검증 데이터는 1경기이며, 해당 경기의 기록을 표시합니다.' : `${verified.team} ${verified.kind} 기록입니다.`;
+      renderAnswer(`${verified.name} · 최근 경기`, description, [metric(verified.line,'경기 기록'),metric(verified.result,'주요 결과'),metric(verifiedGame.date,'경기일'),metric(`${verifiedGame.awayScore}:${verifiedGame.homeScore}`,'KT : 삼성')], verified.kind === '투수' ? sql.pitching : sql.batting);
+      return { accepted:true, type:trend ? 'trend' : 'performance' };
+    }
+    if (mentioned.name === '임찬규' && mentioned.team === 'LG') {
+      renderAnswer('LG · 임찬규', 'KBO 공식 기록실에서 확인한 2026 정규시즌 투구 성적입니다.', [metric('31','경기'),metric('4.46','평균자책점'),metric('169 2/3','이닝'),metric('102','탈삼진')], null, 'KBO 2026 정규시즌', limOfficial);
       return { accepted:true, type:'performance' };
     }
-    renderAnswer(`${mentioned.team} · ${mentioned.name}`, 'KBO 등록 명단에서 확인했습니다. 경기 기록은 수집 범위가 넓어지는 대로 함께 표시됩니다.', [metric(`#${mentioned.number}`,'등번호'),metric(mentioned.position,'포지션'),metric(mentioned.team,'소속 구단'),metric('09.09','명단 기준일')], sql.roster, 'KBO 명단');
+    renderAnswer(`${mentioned.team} · ${mentioned.name}`, '현재 보관된 검증 경기에는 이 선수의 성적이 없습니다. 시즌 성적은 KBO 선수 조회에서 확인할 수 있습니다.', [metric(`#${mentioned.number}`,'등번호'),metric(mentioned.position,'포지션'),metric(mentioned.team,'소속 구단'),metric('09.09','명단 기준일')], null, 'KBO 명단', officialSearch);
     return { accepted:true, type:'roster' };
   }
   return refuse();
@@ -161,7 +195,7 @@ function localAnswer(question) {
 async function submitQuestion(question) {
   answer.className = 'answer';
   answer.innerHTML = '<p>질문을 분석하고 있습니다…</p>';
-  const apiBase = window.KBO_API_URL || '';
+  const apiBase = demoMode ? '' : window.KBO_API_URL || '';
   if (apiBase) {
     try {
       const response = await fetch(`${apiBase}/query`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question}) });
@@ -207,7 +241,7 @@ function renderRoster() {
   document.querySelector('#roster-summary').innerHTML = positionOrder.map(position => `<span><b>${position}</b> ${all.filter(player => player.position === position).length}</span>`).join('') + `<em>${filtered.length}명 표시</em>`;
   rosterGrid.innerHTML = filtered.map(player => {
     const key = `${player.team}-${player.position}-${player.number}-${player.name}`;
-    const hasRecord = verifiedGame.leaders.some(item => item.team === player.team && item.name === player.name);
+    const hasRecord = sampleRecord(player) || (player.name === '임찬규' && player.team === 'LG');
     return `<button type="button" class="player-card ${key === selectedRosterKey ? 'selected' : ''}" data-key="${escapeHTML(key)}" data-team="${escapeHTML(player.team)}" data-name="${escapeHTML(player.name)}" data-position="${escapeHTML(player.position)}"><span class="uniform">${escapeHTML(player.number)}</span><span class="player-copy"><strong>${escapeHTML(player.name)}</strong><small>${escapeHTML(player.position)}</small></span>${hasRecord ? '<i>기록</i>' : '<span class="card-arrow">↗</span>'}</button>`;
   }).join('');
   document.querySelector('#roster-empty').hidden = filtered.length > 0;
@@ -257,7 +291,7 @@ function formatGameDate(value) {
 function formatSyncTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '갱신 시각 확인 불가';
-  return `${new Intl.DateTimeFormat('ko-KR', {month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false}).format(date)} 갱신`;
+  return `${new Intl.DateTimeFormat('ko-KR', {timeZone:'Asia/Seoul', month:'2-digit', day:'2-digit', hour:'2-digit', minute:'2-digit', hour12:false}).format(date)} 갱신`;
 }
 
 function setQuality(quality = {}) {
@@ -303,6 +337,8 @@ function pickSnapshotGame(games) {
 }
 
 function applyPublicSnapshot(snapshot) {
+  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+  if (snapshot.date !== today) return false;
   const game = pickSnapshotGame(snapshot.games || []);
   if (!game) return false;
   const isLive = ['STARTED','LIVE','PLAYING','SUSPENDED'].includes(game.status);
@@ -323,6 +359,7 @@ function applyPublicSnapshot(snapshot) {
   document.querySelector('#sync-label').textContent = isLive ? '경기 중 자동 갱신' : '일정 자동 갱신';
   document.querySelector('#sync-time').textContent = formatSyncTime(snapshot.generatedAt);
   document.querySelector('#source-tag').textContent = isLive ? 'NAVER LIVE' : 'NAVER SCHEDULE';
+  document.querySelector('#game-title').textContent = '오늘 경기';
   document.querySelector('#live-dot').classList.toggle('is-live', isLive);
   setQuality({});
   renderGame();
@@ -357,6 +394,7 @@ function applyApiDashboard(payload) {
   document.querySelector('#sync-label').textContent = '상세 기록 자동 갱신';
   document.querySelector('#sync-time').textContent = formatSyncTime(payload.generatedAt);
   document.querySelector('#source-tag').textContent = 'NAVER × POSTGRESQL';
+  document.querySelector('#game-title').textContent = '최근 적재 경기';
   document.querySelector('#live-dot').classList.add('is-live');
   setQuality(payload.quality || {});
   renderGame();
@@ -377,8 +415,18 @@ async function syncDashboard() {
     if (!response.ok) throw new Error('snapshot unavailable');
     if (applyPublicSnapshot(await response.json())) return;
   } catch (_) {}
-  document.querySelector('#sync-label').textContent = '검증 데이터 표시';
-  document.querySelector('#sync-time').textContent = '자동 갱신 대기';
+  showVerifiedGame('오늘 경기 데이터 없음');
+}
+
+function showVerifiedGame(label) {
+  displayGame = verifiedGame;
+  document.querySelector('#sync-label').textContent = label;
+  document.querySelector('#sync-time').textContent = '2026.09.09 검증 경기';
+  document.querySelector('#live-dot').classList.remove('is-live');
+  document.querySelector('#game-title').textContent = '검증 경기';
+  document.querySelector('#source-tag').textContent = 'NAVER × KBO';
+  setQuality(verifiedGame.quality);
+  renderGame();
 }
 
 function registerWebMcp() {
@@ -410,11 +458,13 @@ function registerWebMcp() {
 
 renderTeamTabs();
 renderRoster();
-renderGame();
+showVerifiedGame(demoMode ? '검증 경기 시연' : '오늘 경기 확인 중');
 submitQuestion(questionInput.value);
 registerWebMcp();
-syncDashboard();
-window.setInterval(syncDashboard, 60_000);
-document.addEventListener('visibilitychange', () => {
-  if (!document.hidden) syncDashboard();
-});
+if (!demoMode) {
+  syncDashboard();
+  window.setInterval(syncDashboard, 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncDashboard();
+  });
+}
