@@ -401,6 +401,8 @@ function renderGame() {
   const homeInnings = inningValues(displayGame.innings?.home);
   const inningCount = Math.max(awayInnings.length, homeInnings.length, 9);
   const innings = Array.from({length: inningCount}, (_, index) => ({away: awayInnings[index] || 0, home: homeInnings[index] || 0}));
+  const maxRuns = Math.max(4, ...awayInnings, ...homeInnings);
+  const barHeight = runs => Math.max(runs / maxRuns * 90, 2);
   document.querySelector('#game-date').textContent = formatGameDate(displayGame.date);
   document.querySelector('#game-status').textContent = [displayGame.stadium, displayGame.statusLabel].filter(Boolean).join(' · ');
   document.querySelector('#away-team').textContent = displayGame.away;
@@ -409,7 +411,7 @@ function renderGame() {
   document.querySelector('#home-score').textContent = displayGame.homeScore;
   document.querySelector('#inning-summary').textContent = displayGame.currentInning || `${displayGame.away} ${displayGame.awayScore} : ${displayGame.homeScore} ${displayGame.home}`;
   document.querySelector('#score-check').innerHTML = displayGame.scoreMessage || '<span>✓</span> 문자중계와 박스스코어 득점 일치';
-  document.querySelector('#innings').innerHTML = innings.map((inning,index) => `<div class="inning"><i class="away" style="height:${Math.max(inning.away*36,2)}%" title="${escapeHTML(displayGame.away)} ${inning.away}점"></i><i class="home" style="height:${Math.max(inning.home*36,2)}%" title="${escapeHTML(displayGame.home)} ${inning.home}점"></i><small>${index+1}</small></div>`).join('');
+  document.querySelector('#innings').innerHTML = innings.map((inning,index) => `<div class="inning"><i class="away" style="height:${barHeight(inning.away)}%" title="${escapeHTML(displayGame.away)} ${inning.away}점"></i><i class="home" style="height:${barHeight(inning.home)}%" title="${escapeHTML(displayGame.home)} ${inning.home}점"></i><small>${index+1}</small></div>`).join('');
   renderLeaders();
 }
 
@@ -461,6 +463,7 @@ function applyPublicSnapshot(snapshot) {
   document.querySelector('#sync-time').textContent = formatSyncTime(snapshot.generatedAt);
   document.querySelector('#source-tag').textContent = isLive ? 'NAVER LIVE' : 'NAVER SCHEDULE';
   document.querySelector('#game-title').textContent = '오늘 경기';
+  document.querySelector('.game-grid').classList.remove('single-panel');
   document.querySelector('.quality-panel').hidden = false;
   document.querySelector('#live-dot').classList.toggle('is-live', isLive);
   setQuality({});
@@ -497,6 +500,7 @@ function applyApiDashboard(payload) {
   document.querySelector('#sync-time').textContent = formatSyncTime(payload.generatedAt);
   document.querySelector('#source-tag').textContent = 'NAVER × POSTGRESQL';
   document.querySelector('#game-title').textContent = '최근 적재 경기';
+  document.querySelector('.game-grid').classList.remove('single-panel');
   document.querySelector('.quality-panel').hidden = false;
   document.querySelector('#live-dot').classList.add('is-live');
   setQuality(payload.quality || {});
@@ -530,6 +534,7 @@ function showSeasonFinal() {
   document.querySelector('#game-title').textContent = seasonFinal.title;
   document.querySelector('#source-tag').textContent = 'NAVER SPORTS';
   document.querySelector('.quality-panel').hidden = true;
+  document.querySelector('.game-grid').classList.add('single-panel');
   renderGame();
 }
 
