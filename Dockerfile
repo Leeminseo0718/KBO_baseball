@@ -7,7 +7,8 @@ WORKDIR /app
 COPY pyproject.toml README.md ./
 COPY src ./src
 COPY db ./db
-RUN pip install --no-cache-dir .
+COPY knowledge ./knowledge
+RUN pip install --no-cache-dir -e .
 
 EXPOSE 8000
 CMD ["sh", "-c", "uvicorn kbo_data.api:app --host 0.0.0.0 --port ${PORT:-8000}"]
