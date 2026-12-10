@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07101f" />
     <meta name="description" content="KBO 문자중계 원자 데이터를 질문으로 탐색하는 야구 데이터룸" />
     <title>KBO 데이터룸</title>
-    <link rel="stylesheet" href="./styles.css?v=season-final-2" />
+    <link rel="stylesheet" href="./styles.css?v=season-2026-complete" />
   </head>
   <body>
     <header class="topbar">
@@ -17,7 +17,7 @@
       <section class="main-column">
         <header class="page-head">
           <div><p class="eyebrow">TEXT-TO-SQL EXPLORER</p><h1>기록에 질문하세요.</h1></div>
-          <p id="coverage">2026 정규시즌 최종 기록과 한국시리즈 5차전을 확인하세요. <a class="answer-link" href="?demo=1">수집 검증 시연</a></p>
+          <p id="coverage">2026 정규시즌·포스트시즌 경기 결과와 10개 구단의 정규시즌 선수 기록을 조회하세요. <a class="answer-link" href="?demo=1">수집 검증 시연</a></p>
         </header>
         <section class="ask-card" aria-labelledby="ask-title">
           <h2 id="ask-title" class="sr-only">야구 기록 질문</h2>
@@ -41,10 +41,36 @@
             <tbody id="season-standings"></tbody>
           </table></div>
         </section>
+        <section class="panel season-panel" id="season-games" aria-labelledby="season-games-title" hidden>
+          <div class="panel-title"><h2 id="season-games-title">2026 경기 결과</h2></div>
+          <div class="season-controls">
+            <label>시즌
+              <select id="game-phase"><option value="all">전체</option><option value="regular">정규시즌</option><option value="post">포스트시즌</option></select>
+            </label>
+            <label>구단 <select id="game-team"><option value="">전체 구단</option></select></label>
+            <label>경기일 <input id="game-filter-date" type="date" min="2026-03-28" max="2026-11-08" /></label>
+            <button type="button" id="game-reset">초기화</button>
+          </div>
+          <p id="game-count" aria-live="polite"></p>
+          <div class="table-wrap"><table>
+            <thead><tr><th scope="col">경기일</th><th scope="col">구분</th><th scope="col">원정</th><th scope="col">점수</th><th scope="col">홈</th><th scope="col">선수 기록</th></tr></thead>
+            <tbody id="season-game-rows"></tbody>
+          </table></div>
+          <div class="season-controls season-pages">
+            <button type="button" id="game-prev">이전</button><span id="game-page"></span><button type="button" id="game-next">다음</button>
+          </div>
+          <dialog id="game-details" aria-labelledby="game-details-title">
+            <div class="panel-title">
+              <h2 id="game-details-title"></h2>
+              <form method="dialog"><button type="submit">닫기</button></form>
+            </div>
+            <div id="game-details-body"></div>
+          </dialog>
+        </section>
         <section class="roster-section" aria-labelledby="roster-title">
           <div class="section-head roster-heading">
             <div><p class="eyebrow">TEAM ROSTER</p><h2 id="roster-title">구단별 선수 명단</h2></div>
-            <div class="roster-source"><strong>KBO 등록 명단 표본</strong><span>2026.09.09 기준 · 총 337명</span></div>
+            <div class="roster-source"><strong id="roster-source-title">KBO 등록 명단 표본</strong><span id="roster-source-summary">2026.09.09 기준 · 총 337명</span></div>
           </div>
           <div id="team-tabs" class="team-tabs" role="tablist" aria-label="구단 선택"></div>
           <article class="panel roster-panel">
@@ -85,7 +111,10 @@
     </main>
     <script src="./config.js?v=season-final"></script>
     <script src="./game-sample.js?v=season-final"></script>
-    <script src="./season-2026.js?v=season-final"></script>
-    <script src="./app.js?v=season-final-2"></script>
+    <script src="./season-2026.js?v=season-2026-complete"></script>
+    <script src="./season-games-2026.js?v=1"></script>
+    <script src="./season-players-2026.js?v=1"></script>
+    <script src="./postseason-boxes-2026.js?v=1"></script>
+    <script src="./app.js?v=season-2026-complete"></script>
   </body>
 </html>

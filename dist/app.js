@@ -63,12 +63,16 @@ const rosterSource = {
 
 const teamOrder = ['KT','LG','한화','삼성','SSG','NC','롯데','KIA','두산','키움'];
 const positionOrder = ['투수','포수','내야수','외야수'];
-const roster = teamOrder.flatMap(team => positionOrder.flatMap(position =>
+const demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
+const demoRoster = teamOrder.flatMap(team => positionOrder.flatMap(position =>
   rosterSource[team][position].map(value => {
     const [name, number] = value.split('|');
     return { team, name, number, position };
   })
 ));
+const seasonRoster = [...new Map(seasonPlayers2026.map(player => [player.id, player])).values()]
+  .sort((left, right) => left.name.localeCompare(right.name, 'ko-KR'));
+const roster = demoMode ? demoRoster : seasonRoster;
 
 const verifiedGame = {
   date: '2026-09-09', away: 'KT', home: '삼성', awayScore: 2, homeScore: 0,
@@ -79,7 +83,6 @@ const verifiedGame = {
 };
 
 let displayGame = {...verifiedGame};
-const demoMode = new URLSearchParams(window.location.search).get('demo') === '1';
 const seasonFinal = {
   ...season2026.final,
   statusLabel: '한국시리즈 5차전 · 경기 종료',
@@ -138,7 +141,7 @@ function refuse(message = '선수 이름을 입력하거나 예시 질문을 선
 
 function playersMentioned(question) {
   const normalized = question.toLocaleLowerCase('ko-KR');
-  const candidates = [...roster, ...[...season2026.players, ...seasonFinal.leaders].filter(record =>
+  const candidates = [...roster, ...[...seasonPlayers2026, ...seasonFinal.leaders].filter(record =>
     !roster.some(player => player.name === record.name && player.team === record.team)).map(record => ({
       ...record, position:record.kind
     }))].filter(player => normalized.includes(player.name.toLocaleLowerCase('ko-KR')));
@@ -161,7 +164,10 @@ function sampleRecord(player) {
 function seasonAnswer(q, players, names) {
   const knownPlayer = name => {
     const selected = findMentionedPlayer(q, players.filter(player => player.name === name));
-    return season2026.players.find(record => record.name === name && record.team === selected?.team);
+    if (!selected) return null;
+    const kind = /타격|타율|안타|홈런|OPS/i.test(q) ? '타자' : /투구|평균자책|탈삼진|ERA/i.test(q) ? '투수' : selected.kind;
+    return seasonPlayers2026.find(record => record.kind === kind &&
+      (selected.id ? record.id === selected.id : record.name === name && record.team === selected.team));
   };
   const seasonLabel = '2026 정규시즌';
   if (/팀\s*순위|구단\s*순위/.test(q)) {
@@ -179,7 +185,7 @@ function seasonAnswer(q, players, names) {
     renderAnswer(`2026 정규시즌 ${label} 순위`,'KBO 공식 기록실의 해당 지표 순위입니다.',cards,null,seasonLabel,source);
     return {accepted:true,type:'ranking'};
   }
-  if (/경기별|추이|변화/.test(q)) return refuse('경기별 추이는 KBO 공식 선수 페이지에서 확인할 수 있습니다. 여기서는 시즌 누계와 한국시리즈 5차전 기록을 제공합니다.');
+  if (/경기별|추이|변화/.test(q)) return refuse('경기별 선수 추이는 KBO 공식 선수 페이지에서 확인할 수 있습니다. 아래 경기 결과에서는 정규시즌과 포스트시즌 점수를 조회할 수 있습니다.');
   if (/비교|대결/.test(q)) {
     const records = names.map(knownPlayer);
     if (records.length !== 2 || records.some(record => !record) || records[0].kind !== records[1].kind) {
@@ -203,12 +209,16 @@ function seasonAnswer(q, players, names) {
   }
   const player = knownPlayer(names[0]);
   if (!player) return null;
+  return seasonPlayerAnswer(player);
+}
+
+function seasonPlayerAnswer(player) {
   const batting = player.kind === '타자';
   const cards = batting ? [metric(player.average,'타율'),metric(player.hits,'안타'),metric(player.homeRuns,'홈런'),metric(player.rbi,'타점')]
     : [metric(player.era,'평균자책점'),metric(player.games,'경기'),metric(player.innings,'이닝'),
       player.strikeouts === undefined ? metric(player.wins,'승리') : metric(player.strikeouts,'탈삼진')];
   const source = player.id ? `https://www.koreabaseball.com/Record/Player/${batting ? 'Hitter' : 'Pitcher'}Detail/Basic.aspx?playerId=${player.id}` : batting ? seasonBatting : seasonPitching;
-  renderAnswer(`${player.team} · ${player.name}`, 'KBO 공식 기록실의 2026 정규시즌 누계입니다.',cards,null,seasonLabel,source);
+  renderAnswer(`${player.team} · ${player.name}`, '네이버 스포츠의 2026 정규시즌 누계입니다.',cards,null,'2026 정규시즌',source);
   return {accepted:true,type:'performance'};
 }
 
@@ -331,12 +341,13 @@ function renderRoster() {
   const filtered = all.filter(player => (activePosition === '전체' || player.position === activePosition) && (!query || player.name.toLocaleLowerCase('ko-KR').includes(query)));
   document.querySelector('#selected-team-name').textContent = activeTeam;
   document.querySelector('#team-initial').textContent = activeTeam.slice(0, 2);
-  document.querySelector('#selected-team-count').textContent = `등록 선수 ${all.length}명`;
-  document.querySelector('#roster-summary').innerHTML = positionOrder.map(position => `<span><b>${position}</b> ${all.filter(player => player.position === position).length}</span>`).join('') + `<em>${filtered.length}명 표시</em>`;
+  document.querySelector('#selected-team-count').textContent = `${demoMode ? '등록' : '기록 보유'} 선수 ${all.length}명`;
+  const positions = demoMode ? positionOrder : [...positionOrder,'타자'];
+  document.querySelector('#roster-summary').innerHTML = positions.map(position => `<span><b>${position}</b> ${all.filter(player => player.position === position).length}</span>`).join('') + `<em>${filtered.length}명 표시</em>`;
   rosterGrid.innerHTML = filtered.map(player => {
-    const key = `${player.team}-${player.position}-${player.number}-${player.name}`;
+    const key = player.id ?? `${player.team}-${player.position}-${player.number}-${player.name}`;
     const hasRecord = demoMode ? sampleRecord(player) || (player.name === '임찬규' && player.team === 'LG')
-      : season2026.players.some(record => record.name === player.name && record.team === player.team);
+      : true;
     return `<button type="button" class="player-card ${key === selectedRosterKey ? 'selected' : ''}" data-key="${escapeHTML(key)}" data-team="${escapeHTML(player.team)}" data-name="${escapeHTML(player.name)}" data-position="${escapeHTML(player.position)}"><span class="uniform">${escapeHTML(player.number)}</span><span class="player-copy"><strong>${escapeHTML(player.name)}</strong><small>${escapeHTML(player.position)}</small></span>${hasRecord ? '<i>기록</i>' : '<span class="card-arrow">↗</span>'}</button>`;
   }).join('');
   document.querySelector('#roster-empty').hidden = filtered.length > 0;
@@ -348,7 +359,8 @@ function selectPlayerCard(card) {
   const isPitcher = card.dataset.position === '투수';
   questionInput.value = `${card.dataset.team} ${card.dataset.name}의 ${demoMode ? '최근 경기' : '정규시즌'} ${isPitcher ? '투구' : '타격'} 기록을 보여줘`;
   renderRoster();
-  submitQuestion(questionInput.value);
+  if (demoMode) submitQuestion(questionInput.value);
+  else seasonPlayerAnswer(seasonRoster.find(player => player.id === selectedRosterKey));
   document.querySelector('.ask-card').scrollIntoView({behavior:'smooth', block:'start'});
 }
 
@@ -381,6 +393,84 @@ function inningValues(value) {
 
 function formatGameDate(value) {
   return String(value || '').replaceAll('-', '.');
+}
+
+function openPostseasonGame([id, day, , away, home, awayScore, homeScore]) {
+  const {innings, batting, pitching} = postseasonBoxes2026[id];
+  const dialog = document.querySelector('#game-details');
+  const table = (caption, columns, rows) => `<div class="table-wrap"><table><caption>${caption}</caption>
+    <thead><tr>${columns.map(title => `<th scope="col">${escapeHTML(title)}</th>`).join('')}</tr></thead>
+    <tbody>${rows.map(row => `<tr>${row.map(value => `<td>${escapeHTML(value || (value === 0 ? 0 : '—'))}</td>`).join('')}</tr>`).join('')}</tbody>
+  </table></div>`;
+  const count = Math.max(innings.away.length, innings.home.length);
+  document.querySelector('#game-details-title').textContent = `${day} · ${away} ${awayScore} : ${homeScore} ${home}`;
+  document.querySelector('#game-details-body').innerHTML =
+    table('이닝별 득점', ['구단', ...Array.from({length: count}, (_, index) => index + 1)],
+      [[away, ...Array.from({length: count}, (_, index) => innings.away[index] ?? '—')],
+        [home, ...Array.from({length: count}, (_, index) => innings.home[index] ?? '—')]]) +
+    table('타격 기록', ['선수', '구단', '타수', '안타', '홈런', '타점'], batting) +
+    table('투구 기록', ['선수', '구단', '이닝', '투구 수', '탈삼진', '실점', '결과'], pitching) +
+    `<p><a class="answer-link" href="https://m.sports.naver.com/game/${encodeURIComponent(id)}/record" target="_blank" rel="noopener">네이버 스포츠 경기 기록 ↗</a></p>`;
+  dialog.scrollTop = 0;
+  dialog.showModal();
+}
+
+function initSeasonGames() {
+  const games = [...seasonGames2026].reverse();
+  const gamesById = new Map(games.map(game => [game[0], game]));
+  const rounds = ['정규시즌', '와일드카드', '준플레이오프', '플레이오프', '한국시리즈'];
+  const perPage = 12;
+  const phase = document.querySelector('#game-phase');
+  const team = document.querySelector('#game-team');
+  const date = document.querySelector('#game-filter-date');
+  const rows = document.querySelector('#season-game-rows');
+  const prev = document.querySelector('#game-prev');
+  const next = document.querySelector('#game-next');
+  let page = 0;
+
+  team.append(...teamOrder.map(name => new Option(name, name)));
+
+  function render() {
+    const filtered = games.filter(([, day, round, away, home]) =>
+      (phase.value === 'all' || (phase.value === 'regular' ? round === 0 : round > 0)) &&
+      (!team.value || away === team.value || home === team.value) &&
+      (!date.value || day === date.value));
+    const pages = Math.ceil(filtered.length / perPage);
+    const pageGames = filtered.slice(page * perPage, (page + 1) * perPage);
+    document.querySelector('#game-count').textContent = `${filtered.length}경기 · 원정 : 홈`;
+    document.querySelector('#game-page').textContent = pages ? `${page + 1} / ${pages}` : '0 / 0';
+    prev.disabled = page === 0;
+    next.disabled = page + 1 >= pages;
+    rows.innerHTML = pageGames.map(([id, day, round, away, home, awayScore, homeScore, stadium]) =>
+      `<tr><td>${escapeHTML(formatGameDate(day))}</td><td>${rounds[round]}</td><td>${escapeHTML(away)}</td>
+      <td class="season-score">${awayScore} : ${homeScore}</td><td>${escapeHTML(home)}</td>
+      <td>${postseasonBoxes2026[id]
+        ? `<button class="game-details-button" type="button" data-game-id="${escapeHTML(id)}">상세 보기</button>`
+        : `<a class="answer-link" href="https://m.sports.naver.com/game/${encodeURIComponent(id)}/record" target="_blank" rel="noopener"
+          aria-label="${escapeHTML(`${day} ${away} 대 ${home} 네이버 경기 기록 · ${stadium}`)}">기록 ↗</a>`}</td></tr>`
+    ).join('') || '<tr><td colspan="6">조건에 맞는 경기가 없습니다.</td></tr>';
+  }
+
+  function resetPage() {
+    page = 0;
+    render();
+  }
+
+  [phase, team, date].forEach(control => control.addEventListener('change', resetPage));
+  rows.addEventListener('click', event => {
+    const button = event.target.closest('[data-game-id]');
+    if (button) openPostseasonGame(gamesById.get(button.dataset.gameId));
+  });
+  document.querySelector('#game-reset').addEventListener('click', () => {
+    phase.value = 'all';
+    team.value = '';
+    date.value = '';
+    resetPage();
+  });
+  prev.addEventListener('click', () => { page--; render(); });
+  next.addEventListener('click', () => { page++; render(); });
+  document.querySelector('#season-games').hidden = false;
+  render();
 }
 
 function formatSyncTime(value) {
@@ -567,7 +657,7 @@ function registerWebMcp() {
     }),
     context.registerTool({
       name:'select_kbo_team', title:'KBO 구단 선택',
-      description:'구단별 등록 선수 명단을 선택해 화면에 표시합니다.',
+      description:'구단별 선수 목록을 선택해 화면에 표시합니다.',
       inputSchema:{type:'object',properties:{team:{type:'string',enum:teamOrder}},required:['team'],additionalProperties:false},
       annotations:{readOnlyHint:false,untrustedContentHint:false},
       async execute(input){ return {selected:selectTeam(input.team),team:input.team,count:teamPlayers(input.team).length}; }
@@ -582,9 +672,13 @@ if (demoMode) {
   document.querySelector('#coverage').innerHTML = '2026년 9월 9일 KT–삼성전으로 수집·검증 과정을 시연합니다. <a class="answer-link" href="./">2026 시즌 최종 기록</a>';
   showVerifiedGame('검증 경기 시연');
 } else {
+  document.querySelector('#roster-source-title').textContent = '2026 정규시즌 선수 기록';
+  document.querySelector('#roster-source-summary').textContent = `네이버 스포츠 · 총 ${seasonRoster.length}명`;
+  document.querySelector('#position-filter').insertAdjacentHTML('beforeend', '<button type="button" data-position="타자">기타 타자</button>');
   document.querySelector('#season-panel').hidden = false;
   document.querySelector('#season-standings').innerHTML = season2026.standings.map(row =>
     `<tr>${row.map(value => `<td>${escapeHTML(value)}</td>`).join('')}</tr>`).join('');
+  initSeasonGames();
   const examples = [
     ['원태인 2026 시즌 성적','원태인 시즌 성적'],
     ['김현수와 안현민 2026 시즌 비교','김현수 · 안현민 시즌 비교'],
