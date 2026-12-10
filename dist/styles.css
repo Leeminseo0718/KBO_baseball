@@ -89,6 +89,10 @@
 }
 .answer-source-button { margin-top: 1rem; }
 .answer-source-button:hover { border-color: var(--cyan); }
+.answer-source-button[type="button"] { cursor: pointer; }
+.answer-game-results.appended { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
+.answer-game-results .table-wrap { margin-top: .75rem; }
+.answer-game-results tbody tr { cursor: default; }
 body:has(.page-nav:not([hidden])) [data-page].roster-section,
 body:has(.page-nav:not([hidden])) #season-panel,
 body:has(.page-nav:not([hidden])) #season-games,

@@ -254,6 +254,78 @@ function finalPlayerAnswer(name, team, kind) {
   return {accepted:true,type:'performance'};
 }
 
+const teamGameIntent = /경기\s*(?:결과|스코어|점수)/;
+const teamNames = {
+  KT: /\bKT\b|케이티/i,
+  LG: /\bLG\b|엘지|트윈스/i,
+  한화: /한화|이글스/,
+  삼성: /삼성|라이온즈/,
+  SSG: /\bSSG\b|에스에스지|랜더스/i,
+  NC: /\bNC\b|엔씨|다이노스/i,
+  롯데: /롯데|자이언츠/,
+  KIA: /\bKIA\b|기아|타이거즈/i,
+  두산: /두산|베어스/,
+  키움: /키움|히어로즈/
+};
+
+function teamGameAnswer(question) {
+  const clauses = question.split(/\s*[,;]\s*|\s+(?:그리고|또한|및)\s+|(?:과|와|하고|랑)\s+(?=[^,;]*(?:경기\s*(?:결과|스코어|점수)|성적|기록))/);
+  const playerClause = clauses.find(clause => !teamGameIntent.test(clause) && /성적|기록/.test(clause) && playersMentioned(clause).length);
+  const gameClause = playerClause ? clauses.find(clause => teamGameIntent.test(clause)) : question;
+  const playerResult = playerClause ? localAnswer(playerClause) : null;
+  const teams = Object.entries(teamNames).filter(([, pattern]) => pattern.test(gameClause)).map(([team]) => team);
+  const [team] = teams;
+  const matches = teams.length === 1 ? seasonGames2026.filter(([, , , away, home]) => team === away || team === home) : [];
+  const dates = [...gameClause.matchAll(/(?:\b(20\d\d)\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?:\s*일)?(?!\d)/g)];
+  const date = dates.length === 1
+    ? `${dates[0][1] ?? 2026}-${dates[0][2].padStart(2, '0')}-${dates[0][3].padStart(2, '0')}`
+    : '';
+  const phase = /포스트\s*시즌|가을\s*야구/.test(gameClause) ? 'post' : /정규\s*시즌/.test(gameClause) ? 'regular' : 'all';
+  const games = matches.filter(([, day, round]) => (!date || date === day) &&
+    (phase === 'all' || (phase === 'regular' ? round === 0 : round > 0)));
+  if (!playerResult) {
+    answer.hidden = false;
+    answer.className = 'answer';
+    answer.replaceChildren();
+  }
+  const otherYear = [...gameClause.matchAll(/\b20\d\d\b/g)].some(([year]) => year !== '2026');
+  if (teams.length !== 1 || dates.length > 1 || otherYear) {
+    const message = teams.length !== 1
+      ? '경기 결과를 볼 구단 한 곳을 입력해 주세요. 예를 들어 LG 트윈스 경기 결과를 검색할 수 있습니다.'
+      : otherYear ? '경기 결과는 2026년 기록을 조회할 수 있습니다.' : '경기 결과는 날짜를 한 번에 하나씩 지정해 주세요.';
+    answer.insertAdjacentHTML('beforeend', `<p>${message}</p>`);
+    return {accepted:playerResult?.accepted ?? false,type:playerResult?.type ?? 'refusal'};
+  }
+
+  const shown = games.slice(-5).reverse();
+  const teamIsAway = ([,,,away]) => away === team;
+  const wins = games.filter(game => teamIsAway(game) ? game[5] > game[6] : game[6] > game[5]).length;
+  const draws = games.filter(game => game[5] === game[6]).length;
+  const losses = games.length - wins - draws;
+  const scope = {all:'정규시즌·포스트시즌', regular:'정규시즌', post:'포스트시즌'}[phase];
+  const summary = games.length
+    ? `${date || scope} ${games.length}경기 · ${wins}승 ${losses}패 ${draws}무${games.length > shown.length ? ' · 최근 5경기 표시' : ''}`
+    : `${date || scope}에 해당하는 완료 경기가 없습니다.`;
+  const table = shown.length ? `<div class="table-wrap"><table>
+    <thead><tr><th scope="col">경기일</th><th scope="col">상대</th><th scope="col">점수</th><th scope="col">결과</th></tr></thead>
+    <tbody>${shown.map(game => {
+      const [, day, , away, home, awayScore, homeScore] = game;
+      const [opponent, scored, allowed] = teamIsAway(game) ? [home, awayScore, homeScore] : [away, homeScore, awayScore];
+      return `<tr><td>${day}</td><td>${escapeHTML(opponent)}</td><td>${scored} : ${allowed}</td><td>${scored === allowed ? '무' : scored > allowed ? '승' : '패'}</td></tr>`;
+    }).join('')}</tbody></table></div>` : '';
+  answer.insertAdjacentHTML('beforeend', `<section class="answer-game-results${playerResult ? ' appended' : ''}">
+    <div class="answer-top"><div><h3>${escapeHTML(team)} 경기 결과</h3><p>${escapeHTML(summary)}</p></div></div>
+    ${table}<button type="button" class="answer-source-button">경기 목록 보기</button></section>`);
+  answer.querySelector('.answer-game-results button').addEventListener('click', () => {
+    document.querySelector('#game-team').value = team;
+    document.querySelector('#game-phase').value = phase;
+    document.querySelector('#game-filter-date').value = date;
+    document.querySelector('#game-team').dispatchEvent(new Event('change'));
+    openPage('games');
+  });
+  return {accepted:true,type:playerResult ? 'combined' : 'team_games'};
+}
+
 function localAnswer(question) {
   const q = question.replace(/\s+/g, ' ').trim();
   if (!q || /(예측|삭제|DROP|개인정보|날씨|잘생긴|우승팀)/i.test(q)) return refuse();
@@ -263,6 +335,7 @@ function localAnswer(question) {
     return refuse('이 데이터룸의 시연 자료는 2026년 기록입니다.');
   }
   if (!demoMode) {
+    if (teamGameIntent.test(q) && !/한국시리즈\s*5차전/.test(q)) return teamGameAnswer(q);
     const result = seasonAnswer(q, players, names);
     if (result) return result;
     const player = findMentionedPlayer(q, players);
@@ -324,7 +397,7 @@ async function submitQuestion(question) {
   answer.className = 'answer';
   answer.innerHTML = '<p>질문을 분석하고 있습니다…</p>';
   const apiBase = demoMode ? '' : window.KBO_API_URL || '';
-  if (apiBase) {
+  if (apiBase && !teamGameIntent.test(question)) {
     try {
       const response = await fetch(`${apiBase}/query`, { method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({question}) });
       if (!response.ok) throw new Error('API error');
