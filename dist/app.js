@@ -669,7 +669,7 @@ function registerWebMcp() {
 renderTeamTabs();
 renderRoster();
 if (demoMode) {
-  document.querySelector('#coverage').innerHTML = '2026년 9월 9일 KT–삼성전으로 수집·검증 과정을 시연합니다. <a class="answer-link" href="./">2026 시즌 최종 기록</a>';
+  document.querySelector('#demo-coverage').hidden = false;
   showVerifiedGame('검증 경기 시연');
 } else {
   document.querySelector('#roster-source-title').textContent = '2026 정규시즌 선수 기록';
