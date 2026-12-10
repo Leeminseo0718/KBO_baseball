@@ -57,3 +57,91 @@
 #game-details::backdrop { background: rgb(0 0 0 / 65%); }
 #game-details .table-wrap { margin: 1rem 0; }
 #game-details caption { padding: .4rem 0; text-align: left; font-weight: 700; }
+
+[hidden] { display: none !important; }
+
+.page-nav {
+  display: flex;
+  align-items: center;
+  gap: .3rem;
+}
+.page-nav a,
+.answer-source-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 2.5rem;
+  padding: .45rem .8rem;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: var(--muted);
+  font-size: .875rem;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+}
+.page-nav a:hover,
+.page-nav a[aria-current="page"],
+.answer-source-button {
+  border-color: var(--line);
+  background: var(--panel2);
+  color: var(--cyan);
+}
+.answer-source-button { margin-top: 1rem; }
+.answer-source-button:hover { border-color: var(--cyan); }
+body:has(.page-nav:not([hidden])) [data-page].roster-section,
+body:has(.page-nav:not([hidden])) #season-panel,
+body:has(.page-nav:not([hidden])) #season-games,
+body:has(.page-nav:not([hidden])) #season-charts { margin-top: 0; }
+.roster-pages { margin-top: 0; padding: .85rem; }
+
+.chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: .5rem 1rem;
+  margin: 1rem 0 .5rem;
+  color: var(--muted);
+  font-size: .875rem;
+}
+.chart-series-0 { --series-color: var(--cyan); }
+.chart-series-1 { --series-color: var(--orange); }
+.chart-legend span::before {
+  display: inline-block;
+  width: .65rem;
+  height: .65rem;
+  margin-right: .4rem;
+  border-radius: 2px;
+  background: var(--series-color);
+  content: "";
+}
+.chart-bars { padding: 0; margin: 0; list-style: none; }
+.chart-bars li {
+  display: grid;
+  grid-template-columns: minmax(5rem, 9rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 1rem;
+  padding: .55rem 0;
+  border-top: 1px solid var(--line);
+  font-size: .875rem;
+}
+.chart-measures { display: grid; gap: .35rem; }
+.chart-measure {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(3.5rem, max-content);
+  align-items: center;
+  gap: .65rem;
+}
+.chart-measure > i, .chart-measure b {
+  display: block;
+  height: .55rem;
+  border-radius: 3px;
+}
+.chart-measure > i { background: var(--panel2); }
+.chart-measure b { background: var(--series-color); }
+.innings > p { align-self: center; color: var(--muted); }
+
+@media (max-width: 850px) {
+  .topbar { height: auto; min-height: 66px; flex-wrap: wrap; padding-block: .55rem; }
+  .page-nav { order: 3; width: 100%; overflow-x: auto; margin-top: .25rem; }
+  .page-nav a { flex: 1 0 auto; padding-inline: .5rem; }
+}
