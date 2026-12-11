@@ -254,7 +254,9 @@ function finalPlayerAnswer(name, team, kind) {
   return {accepted:true,type:'performance'};
 }
 
-const teamGameIntent = /경기\s*(?:결과|스코어|점수)/;
+const gameRounds = ['정규시즌', '와일드카드', '준플레이오프', '플레이오프', '한국시리즈'];
+const postseasonRoundNames = [/와일드\s*카드/, /준\s*플레이\s*오프/, /플레이\s*오프/, /한국\s*시리즈/];
+const teamGameIntent = /경기\s*(?:결과|스코어|점수)|(?:와일드\s*카드|(?:준\s*)?플레이\s*오프|한국\s*시리즈)(?:\s*\d+\s*차전)?\s*(?:결과|스코어|점수)/;
 const teamNames = {
   KT: /\bKT\b|케이티/i,
   LG: /\bLG\b|엘지|트윈스/i,
@@ -268,58 +270,102 @@ const teamNames = {
   키움: /키움|히어로즈/
 };
 
+function seoulDate(now = new Date()) {
+  return new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(now);
+}
+
+function matchingGames({team, phase, date}) {
+  return seasonGames2026.filter(([, day, round, away, home]) =>
+    (!team || team === away || team === home) &&
+    (!date || date === day) &&
+    (phase === 'all' || (phase === 'post' ? round > 0 : phase === String(round))));
+}
+
+function gameQuestionFilters(clause, now = new Date()) {
+  const teams = Object.entries(teamNames).filter(([, pattern]) => pattern.test(clause)).map(([team]) => team);
+  const round = postseasonRoundNames.findIndex(pattern => pattern.test(clause)) + 1;
+  const phase = round ? String(round) : /포스트\s*시즌|가을\s*야구/.test(clause) ? 'post' : /정규\s*시즌/.test(clause) ? '0' : 'all';
+  if (teams.length > 1 || (!teams.length && !round)) return {error:'경기 결과를 볼 구단 한 곳을 입력해 주세요. 예를 들어 LG 트윈스 경기 결과를 검색할 수 있습니다.'};
+  if ([...clause.matchAll(/\b20\d\d\b/g)].some(([year]) => year !== '2026')) return {error:'경기 결과는 2026년 기록을 조회할 수 있습니다.'};
+
+  const dates = [...clause.matchAll(/(?:\b(20\d\d)\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?:\s*일)?(?!\d)/g)]
+    .map(([, year, month, day]) => `${year ?? 2026}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`);
+  const relativeDays = clause.match(/어제|오늘/g) || [];
+  for (const day of relativeDays) {
+    dates.push(seoulDate(day === '어제' ? new Date(now.getTime() - 86_400_000) : now));
+  }
+  const gameNumber = clause.match(/(\d+)\s*차전/);
+  if (gameNumber) {
+    if (!round) return {error:'몇 차전인지 찾으려면 한국시리즈처럼 시리즈 이름도 입력해 주세요.'};
+    const game = matchingGames({phase})[Number(gameNumber[1]) - 1];
+    if (!game) return {error:`2026 ${gameRounds[round]} ${gameNumber[1]}차전의 완료 경기 기록이 없습니다.`};
+    dates.push(game[1]);
+  }
+  const uniqueDates = [...new Set(dates)];
+  if (uniqueDates.length > 1) return {error:'경기 결과는 날짜를 한 번에 하나씩 지정해 주세요. 차전을 같이 지정했다면 날짜가 일치해야 합니다.'};
+  const [date = ''] = uniqueDates;
+  if (date && (!Number.isFinite(Date.parse(date)) || new Date(date).toISOString().slice(0,10) !== date)) {
+    return {error:'경기일을 올바르게 입력해 주세요. 예를 들어 2026년 10월 14일입니다.'};
+  }
+  const recentText = clause.match(/최근\s*(\d+)\s*경기/);
+  const recent = recentText ? Number(recentText[1]) : null;
+  if (recentText && (!Number.isSafeInteger(recent) || recent < 1)) return {error:'최근 경기 수는 1 이상의 정수로 입력해 주세요.'};
+  return {team:teams[0] ?? '', phase, date, recent, gameNumber:gameNumber?.[1], relativeDay:relativeDays[0]};
+}
+
 function teamGameAnswer(question) {
-  const clauses = question.split(/\s*[,;]\s*|\s+(?:그리고|또한|및)\s+|(?:과|와|하고|랑)\s+(?=[^,;]*(?:경기\s*(?:결과|스코어|점수)|성적|기록))/);
+  const clauses = question.split(/\s*[,;]\s*|\s+(?:그리고|또한|및)\s+|(?:과|와|하고|랑|이랑)\s+(?=[^,;]*(?:결과|스코어|점수|성적|기록))/);
   const playerClause = clauses.find(clause => !teamGameIntent.test(clause) && /성적|기록/.test(clause) && playersMentioned(clause).length);
   const gameClause = playerClause ? clauses.find(clause => teamGameIntent.test(clause)) : question;
   const playerResult = playerClause ? localAnswer(playerClause) : null;
-  const teams = Object.entries(teamNames).filter(([, pattern]) => pattern.test(gameClause)).map(([team]) => team);
-  const [team] = teams;
-  const matches = teams.length === 1 ? seasonGames2026.filter(([, , , away, home]) => team === away || team === home) : [];
-  const dates = [...gameClause.matchAll(/(?:\b(20\d\d)\s*[-./년]\s*)?(\d{1,2})\s*[-./월]\s*(\d{1,2})(?:\s*일)?(?!\d)/g)];
-  const date = dates.length === 1
-    ? `${dates[0][1] ?? 2026}-${dates[0][2].padStart(2, '0')}-${dates[0][3].padStart(2, '0')}`
-    : '';
-  const phase = /포스트\s*시즌|가을\s*야구/.test(gameClause) ? 'post' : /정규\s*시즌/.test(gameClause) ? 'regular' : 'all';
-  const games = matches.filter(([, day, round]) => (!date || date === day) &&
-    (phase === 'all' || (phase === 'regular' ? round === 0 : round > 0)));
   if (!playerResult) {
     answer.hidden = false;
     answer.className = 'answer';
     answer.replaceChildren();
   }
-  const otherYear = [...gameClause.matchAll(/\b20\d\d\b/g)].some(([year]) => year !== '2026');
-  if (teams.length !== 1 || dates.length > 1 || otherYear) {
-    const message = teams.length !== 1
-      ? '경기 결과를 볼 구단 한 곳을 입력해 주세요. 예를 들어 LG 트윈스 경기 결과를 검색할 수 있습니다.'
-      : otherYear ? '경기 결과는 2026년 기록을 조회할 수 있습니다.' : '경기 결과는 날짜를 한 번에 하나씩 지정해 주세요.';
-    answer.insertAdjacentHTML('beforeend', `<p>${message}</p>`);
-    return {accepted:playerResult?.accepted ?? false,type:playerResult?.type ?? 'refusal'};
+  const filters = gameQuestionFilters(gameClause);
+  if (filters.error) {
+    if (!playerResult) return refuse(filters.error);
+    answer.insertAdjacentHTML('beforeend', `<p>${escapeHTML(filters.error)}</p>`);
+    return playerResult;
   }
 
-  const shown = games.slice(-5).reverse();
+  const {team, phase, date, recent, gameNumber, relativeDay} = filters;
+  const matches = matchingGames(filters);
+  const games = recent === null ? matches : matches.slice(-recent);
+  const shown = games.slice(-(recent ?? 5)).reverse();
   const teamIsAway = ([,,,away]) => away === team;
-  const wins = games.filter(game => teamIsAway(game) ? game[5] > game[6] : game[6] > game[5]).length;
-  const draws = games.filter(game => game[5] === game[6]).length;
-  const losses = games.length - wins - draws;
-  const scope = {all:'정규시즌·포스트시즌', regular:'정규시즌', post:'포스트시즌'}[phase];
+  const wins = team ? games.filter(game => teamIsAway(game) ? game[5] > game[6] : game[6] > game[5]).length : 0;
+  const draws = team ? games.filter(game => game[5] === game[6]).length : 0;
+  const record = team ? ` · ${wins}승 ${games.length - wins - draws}패 ${draws}무` : '';
+  const scope = gameRounds[phase] ?? (phase === 'post' ? '포스트시즌' : '정규시즌·포스트시즌');
+  const title = [team, gameNumber ? `${scope} ${gameNumber}차전` : gameRounds[phase], '경기 결과'].filter(Boolean).join(' ');
+  const dateLabel = relativeDay ? `${relativeDay}(${date}, 한국시간)` : date;
+  const context = [scope, dateLabel, recent === null ? '' : `최근 ${recent}경기`].filter(Boolean).join(' · ');
   const summary = games.length
-    ? `${date || scope} ${games.length}경기 · ${wins}승 ${losses}패 ${draws}무${games.length > shown.length ? ' · 최근 5경기 표시' : ''}`
-    : `${date || scope}에 해당하는 완료 경기가 없습니다.`;
+    ? `${context} · ${games.length}경기${record}${games.length > shown.length ? ' · 최근 5경기 표시' : ''}`
+    : `${context}에 해당하는 완료 경기가 없습니다.`;
+  const columns = team ? ['경기일', '상대', '점수', '결과'] : ['경기일', '원정', '점수', '홈'];
   const table = shown.length ? `<div class="table-wrap"><table>
-    <thead><tr><th scope="col">경기일</th><th scope="col">상대</th><th scope="col">점수</th><th scope="col">결과</th></tr></thead>
+    <thead><tr>${columns.map(label => `<th scope="col">${label}</th>`).join('')}</tr></thead>
     <tbody>${shown.map(game => {
       const [, day, , away, home, awayScore, homeScore] = game;
       const [opponent, scored, allowed] = teamIsAway(game) ? [home, awayScore, homeScore] : [away, homeScore, awayScore];
-      return `<tr><td>${day}</td><td>${escapeHTML(opponent)}</td><td>${scored} : ${allowed}</td><td>${scored === allowed ? '무' : scored > allowed ? '승' : '패'}</td></tr>`;
+      const cells = team ? [day, opponent, `${scored} : ${allowed}`, scored === allowed ? '무' : scored > allowed ? '승' : '패']
+        : [day, away, `${awayScore} : ${homeScore}`, home];
+      return `<tr>${cells.map(cell => `<td>${escapeHTML(cell)}</td>`).join('')}</tr>`;
     }).join('')}</tbody></table></div>` : '';
+  const source = gameNumber && shown.length
+    ? `<a class="answer-source-button" href="https://m.sports.naver.com/game/${encodeURIComponent(shown[0][0])}/record" target="_blank" rel="noopener">네이버 스포츠 경기 기록</a>`
+    : '';
   answer.insertAdjacentHTML('beforeend', `<section class="answer-game-results${playerResult ? ' appended' : ''}">
-    <div class="answer-top"><div><h3>${escapeHTML(team)} 경기 결과</h3><p>${escapeHTML(summary)}</p></div></div>
-    ${table}<button type="button" class="answer-source-button">경기 목록 보기</button></section>`);
+    <div class="answer-top"><div><h3>${escapeHTML(title)}</h3><p>${escapeHTML(summary)}</p></div></div>
+    ${table}${source}<button type="button" class="answer-source-button">경기 목록 보기</button></section>`);
   answer.querySelector('.answer-game-results button').addEventListener('click', () => {
     document.querySelector('#game-team').value = team;
     document.querySelector('#game-phase').value = phase;
     document.querySelector('#game-filter-date').value = date;
+    document.querySelector('#game-recent').value = recent ?? '';
     document.querySelector('#game-team').dispatchEvent(new Event('change'));
     openPage('games');
   });
@@ -329,13 +375,13 @@ function teamGameAnswer(question) {
 function localAnswer(question) {
   const q = question.replace(/\s+/g, ' ').trim();
   if (!q || /(예측|삭제|DROP|개인정보|날씨|잘생긴|우승팀)/i.test(q)) return refuse();
+  if (!demoMode && teamGameIntent.test(q)) return teamGameAnswer(q);
   const players = playersMentioned(q);
   const names = [...new Set(players.map(player => player.name))].sort((a,b) => q.indexOf(a) - q.indexOf(b));
   if (/\b20\d\d\b/.test(q) && !q.includes('2026')) {
     return refuse('이 데이터룸의 시연 자료는 2026년 기록입니다.');
   }
   if (!demoMode) {
-    if (teamGameIntent.test(q) && !/한국시리즈\s*5차전/.test(q)) return teamGameAnswer(q);
     const result = seasonAnswer(q, players, names);
     if (result) return result;
     const player = findMentionedPlayer(q, players);
@@ -564,11 +610,11 @@ function openPostseasonGame([id, day, , away, home, awayScore, homeScore]) {
 function initSeasonGames() {
   const games = [...seasonGames2026].reverse();
   const gamesById = new Map(games.map(game => [game[0], game]));
-  const rounds = ['정규시즌', '와일드카드', '준플레이오프', '플레이오프', '한국시리즈'];
   const perPage = 12;
   const phase = document.querySelector('#game-phase');
   const team = document.querySelector('#game-team');
   const date = document.querySelector('#game-filter-date');
+  const recent = document.querySelector('#game-recent');
   const rows = document.querySelector('#season-game-rows');
   const prev = document.querySelector('#game-prev');
   const next = document.querySelector('#game-next');
@@ -577,10 +623,9 @@ function initSeasonGames() {
   team.append(...teamOrder.map(name => new Option(name, name)));
 
   function render() {
-    const filtered = games.filter(([, day, round, away, home]) =>
-      (phase.value === 'all' || (phase.value === 'regular' ? round === 0 : round > 0)) &&
-      (!team.value || away === team.value || home === team.value) &&
-      (!date.value || day === date.value));
+    const filtered = matchingGames({team:team.value, phase:phase.value, date:date.value}).reverse();
+    const limit = Number(recent.value);
+    if (Number.isSafeInteger(limit) && limit > 0) filtered.splice(limit);
     const pages = Math.ceil(filtered.length / perPage);
     const pageGames = filtered.slice(page * perPage, (page + 1) * perPage);
     document.querySelector('#game-count').textContent = `${filtered.length}경기 · 원정 : 홈`;
@@ -588,7 +633,7 @@ function initSeasonGames() {
     prev.disabled = page === 0;
     next.disabled = page + 1 >= pages;
     rows.innerHTML = pageGames.map(([id, day, round, away, home, awayScore, homeScore, stadium]) =>
-      `<tr><td>${escapeHTML(formatGameDate(day))}</td><td>${rounds[round]}</td><td>${escapeHTML(away)}</td>
+      `<tr><td>${escapeHTML(formatGameDate(day))}</td><td>${gameRounds[round]}</td><td>${escapeHTML(away)}</td>
       <td class="season-score">${awayScore} : ${homeScore}</td><td>${escapeHTML(home)}</td>
       <td>${postseasonBoxes2026[id]
         ? `<button class="game-details-button" type="button" data-game-id="${escapeHTML(id)}">상세 보기</button>`
@@ -602,7 +647,7 @@ function initSeasonGames() {
     render();
   }
 
-  [phase, team, date].forEach(control => control.addEventListener('change', resetPage));
+  [phase, team, date, recent].forEach(control => control.addEventListener('change', resetPage));
   rows.addEventListener('click', event => {
     const button = event.target.closest('[data-game-id]');
     if (button) openPostseasonGame(gamesById.get(button.dataset.gameId));
@@ -611,6 +656,7 @@ function initSeasonGames() {
     phase.value = 'all';
     team.value = '';
     date.value = '';
+    recent.value = '';
     resetPage();
   });
   prev.addEventListener('click', () => { page--; render(); });
@@ -699,7 +745,7 @@ function pickSnapshotGame(games) {
 }
 
 function applyPublicSnapshot(snapshot) {
-  const today = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Seoul'}).format(new Date());
+  const today = seoulDate();
   if (snapshot.date !== today) return false;
   const game = pickSnapshotGame(snapshot.games || []);
   if (!game) return false;

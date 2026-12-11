@@ -6,7 +6,7 @@
     <meta name="theme-color" content="#07101f" />
     <meta name="description" content="KBO 문자중계 원자 데이터를 질문으로 탐색하는 야구 데이터룸" />
     <title>KBO 데이터룸</title>
-    <link rel="stylesheet" href="./styles.css?v=season-2026-combined" />
+    <link rel="stylesheet" href="./styles.css?v=season-2026-game-filters" />
   </head>
   <body>
     <header class="topbar">
@@ -52,10 +52,14 @@
           <div class="panel-title"><h2 id="season-games-title">2026 경기 결과</h2></div>
           <div class="season-controls">
             <label>시즌
-              <select id="game-phase"><option value="all">전체</option><option value="regular">정규시즌</option><option value="post">포스트시즌</option></select>
+              <select id="game-phase">
+                <option value="all">전체</option><option value="0">정규시즌</option><option value="post">포스트시즌</option>
+                <option value="1">와일드카드</option><option value="2">준플레이오프</option><option value="3">플레이오프</option><option value="4">한국시리즈</option>
+              </select>
             </label>
             <label>구단 <select id="game-team"><option value="">전체 구단</option></select></label>
-            <label>경기일 <input id="game-filter-date" type="date" min="2026-03-28" max="2026-11-08" /></label>
+            <label>경기일 <input id="game-filter-date" type="date" /></label>
+            <label>최근 경기 수 <input id="game-recent" type="number" min="1" step="1" placeholder="전체" /></label>
             <button type="button" id="game-reset">초기화</button>
           </div>
           <p id="game-count" aria-live="polite"></p>
@@ -140,6 +144,6 @@
     <script src="./season-games-2026.js?v=1"></script>
     <script src="./season-players-2026.js?v=1"></script>
     <script src="./postseason-boxes-2026.js?v=1"></script>
-    <script src="./app.js?v=season-2026-combined"></script>
+    <script src="./app.js?v=season-2026-game-filters"></script>
   </body>
 </html>

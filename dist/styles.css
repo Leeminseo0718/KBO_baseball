@@ -93,6 +93,8 @@
 .answer-game-results.appended { margin-top: 1.25rem; padding-top: 1.25rem; border-top: 1px solid var(--line); }
 .answer-game-results .table-wrap { margin-top: .75rem; }
 .answer-game-results tbody tr { cursor: default; }
+.answer-game-results .answer-source-button + .answer-source-button { margin-left: .5rem; }
+#game-recent { width: 6rem; }
 body:has(.page-nav:not([hidden])) [data-page].roster-section,
 body:has(.page-nav:not([hidden])) #season-panel,
 body:has(.page-nav:not([hidden])) #season-games,
